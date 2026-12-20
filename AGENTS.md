@@ -31,7 +31,7 @@ npm run lint      # ESLint，基线：0 error，2 条上游遗留的 hooks warni
 | `src/services/api.js` | 全部数据层 | GD 请求（签名/限流/重试/错误翻译）+ Audius + iTunes + 搜索/地址/歌词/封面/歌单/推荐；导出 `musicApi` |
 | `src/utils/gdSign.js` | GD 新版签名 | 封装官方脚本：`computeGdSign(value, host)`、`syncGdTime(url)`、`GD_CLIENT_VERSION`、`GD_OFFICIAL_HOST` |
 | `src/utils/vendor/gd-crc32.min.js` | GD 官方签名脚本**原件** | 86,482 字节，SHA-256 `4825d57ab0e26a4787c0bf3403da10622b825a0591deaa67630f1912ce776bb6`（取自 `https://music.gdstudio.org/js/crc32.min.js?v=20261214`）。**只允许整文件替换，禁止修改内容或格式化** |
-| `src/config/sources.js` | 音源与音质配置 | `MUSIC_SOURCES`（12 项）、`DEFAULT_SOURCE='netease'`、`isQualitySupported`、`getMaxQualityLabel`；增删音源只改这里 + 必要时 `api.js` |
+| `src/config/sources.js` | 音源与音质配置 | `MUSIC_SOURCES`（8 项：6 个 GD 音源 netease/tidal/joox/apple/ytmusic/embeat + audius/itunes）、`DEFAULT_SOURCE='netease'`、`isQualitySupported`、`getMaxQualityLabel`；增删音源只改这里 + 必要时 `api.js` |
 | `src/components/Navbar.jsx` | 音源下拉 | 从 `MUSIC_SOURCES` 渲染，不写死 |
 | `src/components/Player.jsx` / `Player.css` | 播放器 | `.quality-control` / `.quality-warning` 为「音质自动降级」提示 |
 | `src/App.jsx` | 页面编排 | `handlePlay` 统一捕获播放错误并 `showNotification`；搜索/歌单/下载错误消息透传 |
@@ -79,7 +79,7 @@ npm run lint      # ESLint，基线：0 error，2 条上游遗留的 hooks warni
 | types | 参数 | 签名 value | 成功返回 |
 | --- | --- | --- | --- |
 | `search` | `source`, `name`(关键词), `count`, `pages` | `name` | 歌曲数组 `[{id,name,artist[],album,pic_id,url_id,lyric_id,source,extra_data{...has_hires}}]` |
-| `url` | `source`, `id`, `br`(128/192/320/740/999) | `id` | `{url, br, size}`（`br` 可能低于请求值，例如 B 站求 740 返回 184） |
+| `url` | `source`, `id`, `br`(128/192/320/740/999) | `id` | `{url, br, size}`（`br` 可能低于请求值；`apple` 返回的是**相对路径** `cache/apple_<id>.256.m4a`，需拼成 `https://music.gdstudio.org/cache/...` 才能播；失败时返回 `{url:"", br:-1, size:0}`） |
 | `lyric` | `source`, `id`(=lyric_id) | `id` | `{lyric, tlyric}` |
 | `pic` | `source`, `id`(=pic_id), `size`(300/500) | `id` | `{url}` |
 | `playlist` | `source`(netease), `id`(歌单 ID) | `id` | `{code, playlist:{tracks:[...]}}` |
@@ -135,7 +135,7 @@ s      = 改版MD5(参与串) 的 hex 取后 8 位转大写
 
 ### 6.4 返回字段变化
 
-GD 字段归一化集中在 `normalizeGdSong`、`parsePlaylist`、`getMusicUrl`（`normalizeUrl` 会把 `http://` 升为 `https://`、`//` 补 `https:`），以及 `getAlbumCover` 对 `picId` 已是 URL 的直通。改这里时注意保持对外对象结构 `{id,name,artist[],album,pic_id,lyric_id,url_id,source}` 不变，组件都依赖它。
+GD 字段归一化集中在 `normalizeGdSong`、`parsePlaylist`、`getMusicUrl`（`normalizeUrl` 会把 `http://` 升为 `https://`、`//` 补 `https:`；`normalizeGdMediaUrl` 在此基础上把相对路径（如 apple 的 `cache/apple_xxx.256.m4a`）解析到 GD API 同源 `https://music.gdstudio.org/`，`getMusicUrl` 与「空 url 且 br>320 → 用 320 重试」的判断都用它），以及 `getAlbumCover` 对 `picId` 已是 URL 的直通。改这里时注意保持对外对象结构 `{id,name,artist[],album,pic_id,lyric_id,url_id,source}` 不变，组件都依赖它。
 
 ## 7. 测试与验证（重要：接口有配额）
 
@@ -153,44 +153,53 @@ npx eslint . && npm run build
 
 用最终 `dist` 起 `npx vite preview --port 4173 --host 127.0.0.1`，无头 Chromium（本机 `/usr/local/bin/chromium`，参数 `--no-sandbox --autoplay-policy=no-user-gesture-required`）打开 `http://127.0.0.1:4173`，确认：
 
-- [ ] 音源下拉 12 项，顺序/文案与 `sources.js` 一致
+- [ ] 音源下拉 8 项，顺序/文案与 `sources.js` 一致（网易云、TIDAL、JOOX、Apple Music、YouTube Music、Embeat、Audius、iTunes）
 - [ ] `console.log('hello')` 仍能输出（证明反调试被隔离）
 - [ ] 选 `netease` 搜 `晴天 周杰伦` 返回 30 条，首条点播后 `audio.readyState === 4`、`duration > 0`
 - [ ] 歌词行数 > 0（如 65 行）
 - [ ] 网络里 `https://music.gdstudio.org/time` 与 `api.php?...&s=` 均 200，且 `s` 为 8 位大写 hex
 - [ ] 页面无报错通知（`notification` 为空）
-- [ ] 二次验证：选音质 `740` + 音源 `bilibili` → 播放器出现 `.quality-warning` 文案「当前音源最高支持 较高 192K，将自动降级」（实际显示按 `QUALITY_NAMES`），仍能拿到 `audio.src`
-- [ ] 可选：`kuwo` / `tidal` / `joox` / `apple` / `ytmusic` / `embeat` / `audius` 搜索非空；`spotify` 等下线源报「该音源暂未开放，请切换其他音源」
+- [ ] 二次验证：选音质 `740` + 音源 `ytmusic`（最高 192K）→ 播放器出现 `.quality-warning` 文案「当前音源最高支持 较高 192K，将自动降级」，仍能拿到 `audio.src`（`getMusicUrl` 内部已用 320 重试）
+- [ ] 可选：`apple` 搜 `晴天` 点播后 `audio.src` 以 `https://music.gdstudio.org/cache/apple_` 开头且能播放；`tidal` / `joox` / `embeat` / `audius` / `itunes` 搜索非空
+- [ ] 可选：调 `musicApi.search('x','spotify')` 应报「该音源暂未开放，请切换其他音源」（源已从列表移除，但接口仍会返回 400 detail）
 
 > 浏览器里 `import ... ?raw` 由 Vite 处理，所以**验证签名逻辑必须走 Vite（dev 或 preview）**，不能在纯 Node 里直接 import `gdSign.js`。
 
-### 7.3 2026-12-20 的上次实测结果（基线，供对比）
+### 7.3 2026-12-20 晚间复测结果（基线，供对比）
 
-- 搜索非空：`netease`(30)、`kuwo`、`tidal`、`joox`(30)、`bilibili`、`apple`、`ytmusic`(20)、`embeat`、`audius`
-- 搜索为空：`tencent`（任何关键词 `[]`）、`qobuz`（中文如「周杰伦」`[]`）、`itunes`（中文 `resultCount=0`，英文可搜到）
-- 下线：`spotify` 等报「该音源暂未开放，请切换其他音源」
-- `embeat` url 可用（br=320）；`embeat` 的 `pic` 偶发 Invalid request（`getAlbumCover` 已 catch 返回 null 并缓存 null，不会阻断播放）
-- `bilibili`：搜索多为视频合集；求 `br=740` 时服务端直接返回可用 `url`（`br:184`，`music-proxy.gdstudio.org` 包装的直链）
-- `netease` 实测：`url` 320 返回 `m701.music.126.net` 直链，`pic` 返回 `p2.music.126.net/...jpg?param=500y500`，`playlist` 3778678 返回 200 首
+- **可用**：`netease`（搜索/320 直链/歌词/封面/歌单全通）、`tidal`、`joox`（搜索 30 首 + 320 直链 `*.stream.music.joox.com`）、`apple`（搜索可用；url 返回相对路径 `cache/apple_<id>.256.m4a`，拼上 `https://music.gdstudio.org/` 后可 206 播放）、`ytmusic`（多数时候搜索 20 首；偶尔 30 秒超时返空）、`embeat`（搜索稳定；url 走 GD 代理 `music-proxy.gdstudio.org`，测试时偶发返回空 url）、`audius`、`itunes`
+- **已从列表移除（实测持续超时约 5~6 秒返回 `[]`）**：`tencent`、`kuwo`、`qobuz`、`bilibili`
+- **已下线（400 source not supported）**：`kugou`、`migu`、`deezer`、`spotify`、`ximalaya`
+- **重要现象：GD 上游波动极大**。同一音源一小时前还能返回结果，一小时后可能连续超时返回空 `[]`（响应耗时 ~5~6 秒甚至 30 秒）。遇到空结果先重试/等待，别急着判代码 bug。另外我们密集探测后空的概率更高，可能还叠加了服务端对 IP 的软限流。
+- `apple` 的 pic/lyric 正常（pic 为 `is1-ssl.mzstatic.com`，lyric 有内容）；`tidal` 的 lyric 常为空；`embeat` 的 `pic` 可能返回 `null`（已 catch 兜底）
+- `embeat` url 可用（br=320）；`bilibili` 的旧行为（求 740 返回 br=184）已不适用（源已移除）
 
-## 8. 音源矩阵（2026-12-20，`src/config/sources.js` 为准）
+## 8. 音源矩阵（2026-12-20 复测后，`src/config/sources.js` 为准）
+
+当前 `MUSIC_SOURCES` 共 **8 项**：
 
 | value | 名称 | 支持音质（br） | 实测状态 |
 | --- | --- | --- | --- |
-| `netease` | 网易云音乐（默认） | 128/192/320/740/999 | ✅ 全链路通过 |
-| `tencent` | QQ音乐 | 128/192/320/740/999 | ⚠️ 接口接受但搜索恒返回 `[]`（GD 上游问题，不是本项目的 bug，别去"修"） |
-| `kuwo` | 酷我音乐 | 128/192/320/740 | ✅ |
-| `tidal` | TIDAL | 128/192/320 | ✅ |
-| `qobuz` | Qobuz | 128/192/320/740/999 | ✅（中文关键词结果少/为空） |
-| `joox` | JOOX | 128/192/320/740/999 | ✅ |
-| `bilibili` | 哔哩哔哩 | 128/192 | ✅（无损请求自动降到 320 再请求，见 `getMusicUrl`） |
-| `apple` | Apple Music | 128/192/320 | ✅ |
-| `ytmusic` | YouTube Music | 128/192 | ✅ |
-| `embeat` | Embeat（GD 自研） | 128/192/320 | ✅（`pic` 可能失败，已兜底） |
+| `netease` | 网易云音乐（默认） | 128/192/320/740/999 | ✅ 全链路通过，最稳 |
+| `tidal` | TIDAL | 128/192/320 | ✅ 搜索可用（上游偶发超时） |
+| `joox` | JOOX | 128/192/320/740/999 | ✅ 搜索 30 首 + 320 直链可播（上游偶发超时） |
+| `apple` | Apple Music | 128/192/320 | ✅ 搜索可用；url 返回相对路径 `cache/apple_<id>.256.m4a`（固定 256K m4a），由 `normalizeGdMediaUrl` 解析为 GD 同源直链后可播；中文歌元数据是英文直译 |
+| `ytmusic` | YouTube Music | 128/192 | ✅ 多数时候可搜；偶尔 30 秒超时返空；url 走 `music-proxy.gdstudio.org` |
+| `embeat` | Embeat（GD 自研） | 128/192/320 | ✅ 搜索稳定；url 由 GD 代理，测试时偶发返回空 `url`；`pic` 可能失败（已兜底） |
 | `audius` | Audius 独立音乐 | 非 GD，不走签名/限流 | ✅ 直链可播；无歌词 |
-| `itunes` | iTunes 试听 | 非 GD，仅 30s 试听 | ✅ 英文可搜；中文常 0 结果；`getMusicUrl` 用 lookup 取 `previewUrl`（br=128）；无歌词 |
+| `itunes` | iTunes 试听 | 非 GD，仅 30s 试听 | ✅ 可搜；`getMusicUrl` 用 lookup 取 `previewUrl`（br=128）；无歌词 |
 
-已下线（`api.php` 返回 400 source not supported）：`kugou`、`migu`、`deezer`、`spotify`、`ximalaya`。不要把它们加回 `MUSIC_SOURCES`。
+**已移除的 GD 音源（不要在未经实测的情况下加回 `MUSIC_SOURCES`）**：
+
+| value | 名称 | 移除原因（2026-12-20） |
+| --- | --- | --- |
+| `tencent` | QQ音乐 | 接口接受（不报 400），但搜索稳定超时 ~6 秒返回 `[]`，从未返回过结果 |
+| `kuwo` | 酷我音乐 | 同上（早先曾可用，晚间起持续超时返回空） |
+| `qobuz` | Qobuz | 同上（中英文均为空） |
+| `bilibili` | 哔哩哔哩 | 同上（早先曾可用，晚间起持续超时返回空） |
+| `kugou` / `migu` / `deezer` / `spotify` / `ximalaya` | 酷狗 / 咪咕 / Deezer / Spotify / 喜马拉雅 | GD 已正式下线，`api.php` 返回 400 `Value of \`source\` is not supported.` |
+
+> 恢复方法：GD 上游若恢复，把对应条目按原格式加回 `MUSIC_SOURCES` 即可（git 历史 `d0497b7` 及更早版本里有完整配置）。恢复前先按第 7 节实测：搜索 + `types=url` 都要通。
 
 ## 9. 关键行为约定（改代码别破坏）
 
@@ -207,7 +216,7 @@ npx eslint . && npm run build
 - **缓存**：`coverCache` / `lyricCache` 为 200 条上限的简易 LRU（`cacheSet`）；封面失败缓存 `null`。缓存是模块级的，不持久化。
 - **推荐**：`getRecommendations` 从 `['热歌','流行','华语','经典','新歌']` 随机取一个搜 netease 20 首后打乱；失败静默返回 `[]`。
 - **下载**：`helpers.getFileExt(url, br)`：先从地址路径猜 `flac/m4a/mp3/wav/ogg/aac`，猜不到再 `br>=740 → flac`，否则 `mp3`。`App.jsx` 单曲与批量都走它。
-- **`normalizeUrl`**：只接受 http/https/`//` 开头的地址；`http://` 会升级为 `https://`。
+- **`normalizeUrl` / `normalizeGdMediaUrl`**：`normalizeUrl` 只接受 http/https/`//` 开头的地址（`http://` 升级为 `https://`）；`normalizeGdMediaUrl(value, apiBase)` 额外接受相对路径并解析到 GD API 同源（`https://music.gdstudio.org/cache/apple_xxx.256.m4a`，Apple 的 `types=url` 返回的就是这种）。删掉这个解析会导致 Apple Music 播放时永远报「该歌曲暂无可用播放地址」。
 - **样式类名**：`.footer-attribution`、`.quality-control`、`.quality-warning` 是相对上游/线上版本新增的，保持。
 
 ## 10. 环境变量与部署
@@ -225,7 +234,10 @@ npx eslint . && npm run build
 
 ## 11. 已知问题 / 不是 bug 的现象
 
-- `tencent` 搜索永远 `[]`、`qobuz` 中文搜不到、`itunes` 中文搜不到：GD/Apple 上游数据问题，不要在前端造假数据或硬编码兜底。
+- 已移除的 `tencent` / `kuwo` / `qobuz` / `bilibili`：GD 上游持续超时返回空 `[]`，不是本项目的 bug，不要在前端造假数据或硬编码兜底；用户若要求恢复，先实测再说。
+- **GD 上游波动大**：`tidal` / `joox` / `ytmusic` / `embeat` 偶尔会超时（~5~6 秒，ytmusic 偶有 30 秒）后返回空数组或空 url。这是 GD 服务端行为，不是签名或代码问题；界面表现是「未找到」或「该歌曲暂无可用播放地址」。
+- `apple` 中文歌的元数据是英文直译（如《晴天》显示成 “Sunny Day”），属 GD 上游数据。
+- `itunes` 中文关键词结果不稳定（有时 0 条有时能搜到），英文正常。
 - 挑歌/切歌/批量下载时若连续触发很多 GD 请求，界面会明显变慢：这是客户端限流在排队（设计如此），`请求过于频繁，请稍后再试` 是重试耗尽后的提示。
 - 401 `Invalid request` 既可能是限流也可能是签名过期：偶发/刚密集请求后 → 限流；所有音源、间隔很久后仍 401 → 按 6.1 更新签名。
 - audius/itunes 歌曲没有歌词、封面来自各自接口；`lyric_id: ''` 时 `getLyric` 直接返回 `null`。

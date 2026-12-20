@@ -4,7 +4,8 @@
 //   1. GD 音乐台 —— 默认走 https://music.gdstudio.org/api.php
 //      - 2026-12 起接口要求每个请求带签名参数 s（见 utils/gdSign.js）
 //      - 音源列表已更新（见 config/sources.js）：kugou / migu / deezer / spotify / ximalaya 已下线，
-//        新增 bilibili / embeat；仍可用 netease / tencent / kuwo / tidal / qobuz / joox / apple / ytmusic
+//        bilibili / embeat 曾上线但 bilibili 随后不可用；2026-12-20 实测持续返回空的
+//        tencent / kuwo / qobuz / bilibili 已从列表移除，当前保留 netease / tidal / joox / apple / ytmusic / embeat
 //      - 接口限流很严（约 10 秒 4 次），请求前先排队；被限流时接口返回 401 Invalid request，自动退避重试
 //   2. Audius 公开 API（独立音乐，免费直链，不依赖 GD）
 //   3. iTunes Search API（仅 30 秒试听片段，不依赖 GD）
@@ -58,6 +59,23 @@ const normalizeUrl = (value) => {
   if (url.startsWith('http://')) return `https://${url.slice(7)}`;
   if (/^https?:\/\//i.test(url)) return url;
   return '';
+};
+
+// 有些音源（例如 apple）返回的是相对路径，如 "cache/apple_1721464906.256.m4a"，
+// 需要解析到 GD API 同源（https://music.gdstudio.org/cache/...）才是可播放的直链。
+const normalizeGdMediaUrl = (value, apiBase) => {
+  const absolute = normalizeUrl(value);
+  if (absolute) return absolute;
+  if (typeof value !== 'string') return '';
+  const raw = value.trim();
+  if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return '';
+  try {
+    const base = /^https?:\/\//i.test(apiBase) ? apiBase : GD_FALLBACK_BASE;
+    const resolved = new URL(raw.replace(/^\/+/, ''), base);
+    return /^https?:$/.test(resolved.protocol) ? resolved.toString() : '';
+  } catch {
+    return '';
+  }
 };
 
 const normalizeArtists = (artist) => {
@@ -400,11 +418,11 @@ export const musicApi = {
     let data = await gdRequest({ types: 'url', source, id, br }, 'id');
 
     // 音源不支持所选的音质（例如 B 站 / YouTube Music 最高 192K）时，回退到 320K 再试一次
-    if (!normalizeUrl(data?.url) && Number(br) > 320) {
+    if (!normalizeGdMediaUrl(data?.url, GD_API_BASE) && Number(br) > 320) {
       data = await gdRequest({ types: 'url', source, id, br: '320' }, 'id');
     }
 
-    const url = normalizeUrl(data?.url);
+    const url = normalizeGdMediaUrl(data?.url, GD_API_BASE);
     if (!url) throw new Error('该歌曲暂无可用播放地址，请尝试其他音源');
     return { ...data, url };
   },

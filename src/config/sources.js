@@ -1,12 +1,18 @@
 // 音乐源配置
 //
-// GD 音乐台在 2026 年更新了音乐源（以 music.gdstudio.org 线上页面为准，2026-12 核对）：
-//   - 仍可用：netease / tencent / kuwo / tidal / qobuz / joox / bilibili / apple / ytmusic / embeat
-//   - 已下线：kugou / migu / deezer / spotify / ximalaya（接口返回 "Value of `source` is not supported."）
-// 另外保留两个不依赖 GD 接口的备用音源：audius（Audius 公共 API）、itunes（iTunes 试听片段）。
+// GD 音乐台在 2026 年更新了音乐源（以 music.gdstudio.org 线上页面为准，2026-12 核对）。
+// 2026-12-20 逐源实测后，不可用的 GD 音源已移除：
+//   - 已下线（接口返回 400 "Value of `source` is not supported."）：
+//       kugou / migu / deezer / spotify / ximalaya
+//   - 接口仍接受，但实测搜索持续超时（约 5~6 秒）返回空数组 []、拿不到播放地址：
+//       tencent(QQ音乐) / kuwo(酷我) / qobuz / bilibili(哔哩哔哩)
+//   - 当前保留的 GD 音源：netease / tidal / joox / apple / ytmusic / embeat
+//   - 另有 2 个不依赖 GD 接口的备用音源：audius（Audius 公共 API）、itunes（iTunes 试听片段）
 //
 // qualities：该音源在 GD 音乐台支持的最高音质档位（128 / 192 / 320 / 740=FLAC无损 / 999=Hi-Res）。
 // 若所选音质超出音源支持范围，api.js 会自动回退到 320K 再试一次。
+//
+// 以后如需恢复某个被移除的音源（例如 GD 上游恢复），把它按同样格式加回 MUSIC_SOURCES 即可。
 
 export const QUALITY_OPTIONS = [
   { value: '128', label: '标准 128K' },
@@ -33,20 +39,6 @@ export const MUSIC_SOURCES = [
     qualities: ['128', '192', '320', '740', '999'],
   },
   {
-    value: 'tencent',
-    label: 'QQ音乐',
-    short: 'QQ',
-    provider: 'gd',
-    qualities: ['128', '192', '320', '740', '999'],
-  },
-  {
-    value: 'kuwo',
-    label: '酷我音乐',
-    short: '酷我',
-    provider: 'gd',
-    qualities: ['128', '192', '320', '740'],
-  },
-  {
     value: 'tidal',
     label: 'TIDAL',
     short: 'TIDAL',
@@ -54,25 +46,11 @@ export const MUSIC_SOURCES = [
     qualities: ['128', '192', '320'],
   },
   {
-    value: 'qobuz',
-    label: 'Qobuz',
-    short: 'Qobuz',
-    provider: 'gd',
-    qualities: ['128', '192', '320', '740', '999'],
-  },
-  {
     value: 'joox',
     label: 'JOOX',
     short: 'JOOX',
     provider: 'gd',
     qualities: ['128', '192', '320', '740', '999'],
-  },
-  {
-    value: 'bilibili',
-    label: '哔哩哔哩',
-    short: 'B站',
-    provider: 'gd',
-    qualities: ['128', '192'],
   },
   {
     value: 'apple',
