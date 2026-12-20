@@ -40,6 +40,8 @@ npm run lint      # ESLint，基线：0 error，2 条上游遗留的 hooks warni
 | `src/utils/helpers.js` | 工具 | `getFileExt(url, br)` 推断下载后缀；批量 ZIP；歌词解析等 |
 | `src/utils/storage.js` | localStorage | key 前缀 `music_festival_*`，**不要改 key 名**（会导致老用户收藏/歌单丢失） |
 | `nginx.conf` / `Dockerfile` / `.env.example` | 部署 | `/gdapi/` 反向代理默认注释掉，可选启用 |
+| `.nvmrc` / `package.json` `engines` | Node 版本 | `.nvmrc`=`22`、`engines.node`=`>=20.19.0`，托管平台（Cloudflare Pages 等）据此选 Node 版本；当前版本 `1.0.0` |
+| `CHANGELOG.md` | 版本更新日志 | 发版/推送前补一条；用户面向，`README.md` 已链接 |
 | `eslint.config.js` | Lint | 忽略 `src/utils/vendor`；关闭 `react-refresh/only-export-components`（`MusicContext` 同时导出 Provider 与 hook） |
 
 ## 4. 红线：绝对不能做的事

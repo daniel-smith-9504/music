@@ -121,6 +121,9 @@ music-festival-react/
 ├── nginx.conf               # 部署用 nginx 配置（含可选的 /gdapi 反向代理示例）
 ├── Dockerfile / .dockerignore
 ├── .env.example             # 可选环境变量说明
+├── .nvmrc                   # 指定 Node 22（Cloudflare Pages / Vercel 会据此选版本）
+├── AGENTS.md                # 给 AI 编码助手看的项目须知（接口/签名/维护手册）
+├── CHANGELOG.md             # 更新日志
 └── vite.config.js / package.json / index.html
 ```
 
@@ -134,7 +137,8 @@ npm run preview    # 本地预览构建产物
 npm run lint       # ESLint
 ```
 
-> Node 版本：Vite 7 要求 **Node 20.19+ 或 22.12+**。
+> Node 版本：Vite 7 要求 **Node 20.19+ 或 22.12+**。仓库根目录的 `.nvmrc` 已指定 `22`，`package.json` 的
+> `engines.node` 为 `>=20.19.0`；在 Cloudflare Pages / Vercel 上构建时会自动选用 Node 22。
 
 ## 部署
 
@@ -184,6 +188,10 @@ docker run -d -p 5174:5174 music-festival
 | 选无损却播出来是 320K / 192K | 该音源不支持该档位，已自动降级（播放器会有黄色提示） |
 | 报错「网络请求失败」 | 检查能否访问 `music.gdstudio.org`；海外网络可自行配置代理/反代 |
 | 旧的 `music-api.gdstudio.xyz` 地址 | 该域名已失效，不要再使用 |
+
+## 更新日志
+
+见 [CHANGELOG.md](./CHANGELOG.md)。当前版本 **v1.0.0**（2026-12-20）：按线上版本复刻并适配 GD 音乐台新版接口。
 
 ## 致谢与声明
 
