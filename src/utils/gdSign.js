@@ -11,7 +11,7 @@
 // 和服务器秒级时间戳取前 9 位结果相同）。
 //
 // 为了和官方页面生成完全一致的签名，这里直接复用了官方前端脚本
-// （见 ./vendor/gd-crc32.min.js，取自 https://music.gdstudio.org/js/crc32.min.js?v=20261214，
+// （见 ./vendor/gd-crc32.min.js，取自 https://music.gdstudio.org/js/crc32.min.js?v=20261221（GD 于 2026-12-21 更新，旧版 20261214 的签名已失效），
 // 仅作个人学习使用）。调用方式做了两点隔离：
 //   1. 通过 new Function 的形参注入一个"假的 window"，让它按 GD 的域名（而不是本站域名）签名；
 //   2. 注入一个假的 console，避免脚本里的反调试代码把真实的 console 方法替换成空函数。

@@ -1,7 +1,7 @@
 # AGENTS.md — 给 AI 编码助手的项目须知
 
 > 面向在本仓库里改代码 / 排查问题的 AI。人类读者请看 `README.md`。
-> 最后核实日期：**2026-12-20**（GD 接口随时可能再变；遇到接口异常先看本文第 5、6 节）。
+> 最后核实日期：**2026-12-21**（GD 接口随时可能再变；遇到接口异常先看本文第 5、6 节）。
 
 ## 1. 这是什么项目
 
@@ -30,7 +30,7 @@ npm run lint      # ESLint，基线：0 error，2 条上游遗留的 hooks warni
 | --- | --- | --- |
 | `src/services/api.js` | 全部数据层 | GD 请求（签名/限流/重试/错误翻译）+ Audius + iTunes + 搜索/地址/歌词/封面/歌单/推荐；导出 `musicApi` |
 | `src/utils/gdSign.js` | GD 新版签名 | 封装官方脚本：`computeGdSign(value, host)`、`syncGdTime(url)`、`GD_CLIENT_VERSION`、`GD_OFFICIAL_HOST` |
-| `src/utils/vendor/gd-crc32.min.js` | GD 官方签名脚本**原件** | 86,482 字节，SHA-256 `4825d57ab0e26a4787c0bf3403da10622b825a0591deaa67630f1912ce776bb6`（取自 `https://music.gdstudio.org/js/crc32.min.js?v=20261214`）。**只允许整文件替换，禁止修改内容或格式化** |
+| `src/utils/vendor/gd-crc32.min.js` | GD 官方签名脚本**原件** | 72,145 字节，SHA-256 `ccfa17b98c85d3e83b81a519e81bb3fab11f5e600fdae5bd0dc586c4e06d7313`（取自 `https://music.gdstudio.org/js/crc32.min.js?v=20261221`；2026-12-21 官方更新后旧版 `v=20261214` 签名即失效，全部请求 401）。**只允许整文件替换，禁止修改内容或格式化** |
 | `src/config/sources.js` | 音源与音质配置 | `MUSIC_SOURCES`（8 项：6 个 GD 音源 netease/tidal/joox/apple/ytmusic/embeat + audius/itunes）、`DEFAULT_SOURCE='netease'`、`isQualitySupported`、`getMaxQualityLabel`；增删音源只改这里 + 必要时 `api.js` |
 | `src/components/Navbar.jsx` | 音源下拉 | 从 `MUSIC_SOURCES` 渲染，不写死 |
 | `src/components/Player.jsx` / `Player.css` | 播放器 | `.quality-control` / `.quality-warning` 为「音质自动降级」提示 |
@@ -119,6 +119,8 @@ s      = 改版MD5(参与串) 的 hex 取后 8 位转大写
 5. 若新脚本的内部接口变了（例如不再挂 `this.md5`、不再读 `mkPlayer.version`、不再用 `XMLHttpRequest` 取时间），按新脚本调整 `gdSign.js` 的 `factory` 拼接 / 注入的假对象；即使 `md5 is not defined` 仍可先试着加 `var md5 = this.md5;`。
 6. 重新 `npm run build`，按第 7 节实测：签名通过时 `/time`、`search`、`pic`、`url`、`lyric` 全 200 且带 `s=`。
 
+> **实际发生过的一次更新（2026-12-21）**：官方把 `crc32.min.js?v=20261214` 换成 `?v=20261221`（86,482 → 72,145 字节，混淆方式全变），`player.js` 版本仍是 `2026.11.22`。表现是所有 GD 请求（包括当天第一次请求）立刻 401 `Invalid request`。按上面步骤只替换 vendor 文件即可恢复，`gdSign.js` 的 `new Function` 封装（假 window / 假 console / `var md5 = this.md5;` / TimeStubXHR）完全不用改。
+
 > 排查手段：在 Node 里直接起 `vite preview` 后用无头浏览器看请求；或建一个临时 mjs，把 vendor 源码读出后 `new Function('window','console', 源码 + '\nvar md5=this.md5;\nreturn {crc32,md5}')` 注入 `{location:{hostname:'music.gdstudio.org'}}` 和假 console 调用 `crc32(encodeURIComponent('晴天 周杰伦'))`，对比线上请求的 `s`，再 `curl` 同 URL 看返回。
 
 ### 6.2 音源上下线 / 音质变化
@@ -165,14 +167,25 @@ npx eslint . && npm run build
 
 > 浏览器里 `import ... ?raw` 由 Vite 处理，所以**验证签名逻辑必须走 Vite（dev 或 preview）**，不能在纯 Node 里直接 import `gdSign.js`。
 
-### 7.3 2026-12-20 晚间复测结果（基线，供对比）
+### 7.3 2026-12-21 复测结果（最新基线，供对比）
 
-- **可用**：`netease`（搜索/320 直链/歌词/封面/歌单全通）、`tidal`、`joox`（搜索 30 首 + 320 直链 `*.stream.music.joox.com`）、`apple`（搜索可用；url 返回相对路径 `cache/apple_<id>.256.m4a`，拼上 `https://music.gdstudio.org/` 后可 206 播放）、`ytmusic`（多数时候搜索 20 首；偶尔 30 秒超时返空）、`embeat`（搜索稳定；url 走 GD 代理 `music-proxy.gdstudio.org`，测试时偶发返回空 url）、`audius`、`itunes`
-- **已从列表移除（实测持续超时约 5~6 秒返回 `[]`）**：`tencent`、`kuwo`、`qobuz`、`bilibili`
-- **已下线（400 source not supported）**：`kugou`、`migu`、`deezer`、`spotify`、`ximalaya`
-- **重要现象：GD 上游波动极大**。同一音源一小时前还能返回结果，一小时后可能连续超时返回空 `[]`（响应耗时 ~5~6 秒甚至 30 秒）。遇到空结果先重试/等待，别急着判代码 bug。另外我们密集探测后空的概率更高，可能还叠加了服务端对 IP 的软限流。
-- `apple` 的 pic/lyric 正常（pic 为 `is1-ssl.mzstatic.com`，lyric 有内容）；`tidal` 的 lyric 常为空；`embeat` 的 `pic` 可能返回 `null`（已 catch 兜底）
-- `embeat` url 可用（br=320）；`bilibili` 的旧行为（求 740 返回 br=184）已不适用（源已移除）
+测试条件：新 vendor 脚本（`?v=20261221`）生效后，每源 `search('周杰伦', 10)` → 首条 `getMusicUrl(320)` → 对返回 url 做 Range 请求看是否可拉流。
+
+| 音源 | 搜索 | 播放地址/拉流 | 备注 |
+| --- | --- | --- | --- |
+| `netease` | ✅ 10 首 (2.4s) | ✅ br=320 HTTP 206 | 最稳 |
+| `tidal` | ❌ 0 首 (5.4s 超时) | — | GD 上游波动（12-20 早些时候可用） |
+| `joox` | ✅ 30 首 (1.5s) | ✅ br=320 HTTP 206 | 直链 `hk.stream.music.joox.com` |
+| `apple` | ✅ 10 首 (0.9s) | ✅ br=256 HTTP 206 | url 为相对路径，已解析为 `https://music.gdstudio.org/cache/apple_*.256.m4a` |
+| `ytmusic` | ⚠️ 20 首 (5.0s) 与 31s 超时返空交替 | ❌ url 为 `https://music-proxy.gdstudio.org/`（空路径），拉流 HTTP 400 | 播放链路目前不可用 |
+| `embeat` | ✅ 10 首 (1.1s) | ❌ url 返回 `{url:"",br:-1,size:0}` | 播放链路目前不可用 |
+| `audius` | ✅ 10 首 (1.0s) | ✅ 302 → `creatornode.audius.co` | 非 GD；Range 请求带浏览器 UA 正常（无 UA 的 fetch 会被 CDN 403，属 Audius 行为） |
+| `itunes` | ✅ 9 首 (0.5s) | ✅ br=128 HTTP 206 | 非 GD；30s 试听 |
+| `tencent` / `kuwo` / `qobuz` / `bilibili`（已移除） | ❌ 0 首 (~5.5~6s 超时) | — | 仍未恢复 |
+| `kugou` / `migu` / `deezer` / `spotify` / `ximalaya`（已下线） | HTTP 400 `Value of source is not supported.` | — | 仍未开放 |
+
+- **重要现象：GD 上游波动极大**。同一音源一小时前还能返回结果，一小时后可能连续超时返回空 `[]`（响应耗时 ~5~6 秒甚至 30 秒）。遇到空结果先重试/等待，别急着判代码 bug。
+- `apple` 的 pic/lyric 正常（pic 为 `is1-ssl.mzstatic.com`，lyric 有内容）；`tidal` 的 lyric 常为空；`embeat` 的 `pic` 可能返回 `null`（已 catch 兜底）。
 
 ## 8. 音源矩阵（2026-12-20 复测后，`src/config/sources.js` 为准）
 
@@ -181,11 +194,11 @@ npx eslint . && npm run build
 | value | 名称 | 支持音质（br） | 实测状态 |
 | --- | --- | --- | --- |
 | `netease` | 网易云音乐（默认） | 128/192/320/740/999 | ✅ 全链路通过，最稳 |
-| `tidal` | TIDAL | 128/192/320 | ✅ 搜索可用（上游偶发超时） |
+| `tidal` | TIDAL | 128/192/320 | ⚠️ 搜索可用但上游波动大（12-20 可用，12-21 复测超时返空） |
 | `joox` | JOOX | 128/192/320/740/999 | ✅ 搜索 30 首 + 320 直链可播（上游偶发超时） |
 | `apple` | Apple Music | 128/192/320 | ✅ 搜索可用；url 返回相对路径 `cache/apple_<id>.256.m4a`（固定 256K m4a），由 `normalizeGdMediaUrl` 解析为 GD 同源直链后可播；中文歌元数据是英文直译 |
-| `ytmusic` | YouTube Music | 128/192 | ✅ 多数时候可搜；偶尔 30 秒超时返空；url 走 `music-proxy.gdstudio.org` |
-| `embeat` | Embeat（GD 自研） | 128/192/320 | ✅ 搜索稳定；url 由 GD 代理，测试时偶发返回空 `url`；`pic` 可能失败（已兜底） |
+| `ytmusic` | YouTube Music | 128/192 | ⚠️ 搜索时好时坏（偶尔 30 秒超时返空）；2026-12-21 复测 `types=url` 返回 `https://music-proxy.gdstudio.org/`（空路径、br=-1、size=0），拉流 HTTP 400 → 播放目前不可用 |
+| `embeat` | Embeat（GD 自研） | 128/192/320 | ⚠️ 搜索稳定；2026-12-21 复测 `types=url` 返回 `{url:"",br:-1,size:0}` → 播放目前不可用；`pic` 可能失败（已兜底） |
 | `audius` | Audius 独立音乐 | 非 GD，不走签名/限流 | ✅ 直链可播；无歌词 |
 | `itunes` | iTunes 试听 | 非 GD，仅 30s 试听 | ✅ 可搜；`getMusicUrl` 用 lookup 取 `previewUrl`（br=128）；无歌词 |
 
@@ -239,7 +252,8 @@ npx eslint . && npm run build
 - `apple` 中文歌的元数据是英文直译（如《晴天》显示成 “Sunny Day”），属 GD 上游数据。
 - `itunes` 中文关键词结果不稳定（有时 0 条有时能搜到），英文正常。
 - 挑歌/切歌/批量下载时若连续触发很多 GD 请求，界面会明显变慢：这是客户端限流在排队（设计如此），`请求过于频繁，请稍后再试` 是重试耗尽后的提示。
-- 401 `Invalid request` 既可能是限流也可能是签名过期：偶发/刚密集请求后 → 限流；所有音源、间隔很久后仍 401 → 按 6.1 更新签名。
+- 401 `Invalid request` 既可能是限流也可能是签名过期：偶发/刚密集请求后 → 限流；**所有 GD 音源、包括当天第一个请求都 401「请求过于频繁」→ 基本可断定 GD 更新了签名脚本**，先 `curl -sL https://music.gdstudio.org/ | grep crc32` 看 `?v=` 日期是否比 vendor 新，按 6.1 更新。
+- `ytmusic` / `embeat` 搜索有结果但点播报「该歌曲暂无可用播放地址」：2026-12-21 复测 GD 的 `types=url` 对这两个源分别返回空路径的 `music-proxy.gdstudio.org` 和空字符串，属 GD 上游问题。12-20 早些时候 `embeat` 的 url 曾可用、`ytmusic` 的 url 曾返回过带路径的代理链接，说明是上游波动/回归，不是本项目解析问题。
 - audius/itunes 歌曲没有歌词、封面来自各自接口；`lyric_id: ''` 时 `getLyric` 直接返回 `null`。
 - 上游遗留的 2 条 `exhaustive-deps` ESLint warning（`Player.jsx` 约 36 行、`MusicContext.jsx` 约 97 行）— 改这块要小心播放/切歌逻辑，不要求清零。
 - 浏览器控制台若出现 GD 的报错/警告属正常（第三方接口）；不要因此去改 `console` 相关代码。
